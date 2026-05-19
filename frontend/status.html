@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Status - Smart Asset Locator</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header small">
+    <div class="brand">
+      <img src="css/assets/logo.png" alt="logo" class="logo" onerror="this.style.display='none'">
+      <div class="brand-text">
+        <h1>Status</h1>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">Home</a>
+      <a href="status.html" class="nav-link active">Status</a>
+      <a href="find.html" class="nav-link">Find</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Live Scans</h2>
+        <div class="panel-actions">
+          <button id="refreshBtn" class="btn small">Refresh</button>
+          <span id="newBadge" class="badge" style="display:none">New</span>
+        </div>
+      </div>
+
+      <div id="scanList" class="scan-grid">
+        <p class="muted">Waiting for scans... Use Postman to POST /api/scan</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // status page JS (keeps socket logic simple)
+    const socket = io();
+    const scanList = document.getElementById('scanList');
+    const newBadge = document.getElementById('newBadge');
+    const refreshBtn = document.getElementById('refreshBtn');
+
+    function fmt(ts){ try { return new Date(ts).toLocaleString(); } catch (e) { return ts; } }
+
+    async function loadPending(){
+      const res = await fetch('/api/pending-scans');
+      const arr = await res.json();
+      renderList(arr);
+      newBadge.style.display = 'none';
+    }
+
+    function renderList(arr){
+      scanList.innerHTML = '';
+      if(!arr || arr.length===0){
+        scanList.innerHTML = '<p class="muted">No pending scans yet.</p>';
+        return;
+      }
+      arr.forEach(scan => {
+        const card = document.createElement('div');
+        card.className = 'scan-card';
+        card.innerHTML = `
+          <div class="card-left">
+            <div class="epc">${scan.epc}</div>
+            <div class="meta">RSSI: ${scan.rssi} dBm • ${fmt(scan.timestamp)}</div>
+          </div>
+          <div class="card-right">
+            <input class="rename-input" id="name-${scan.epc}" placeholder="Enter asset name">
+            <button class="btn small save-btn" data-epc="${scan.epc}">Save</button>
+          </div>
+        `;
+        scanList.appendChild(card);
+      });
+
+      document.querySelectorAll('.save-btn').forEach(btn=>{
+        btn.onclick = async (e)=>{
+          const epc = btn.dataset.epc;
+          const name = document.getElementById('name-'+epc).value.trim();
+          if(!name) return alert('Please enter a name');
+          const resp = await fetch('/api/assets',{ method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ epc, name }) });
+          if(resp.ok){
+            alert('Saved ' + name);
+            loadPending();
+          } else {
+            const j = await resp.json(); alert('Error: ' + (j.error || j.message));
+          }
+        };
+      });
+    }
+
+    socket.on('connect', ()=>{ console.log('socket connected'); });
+    socket.on('new_scan',(s)=>{ newBadge.style.display='inline-block'; loadPending(); });
+    socket.on('asset_registered',(a)=>{ console.log('asset registered',a); });
+
+    refreshBtn.addEventListener('click', loadPending);
+    loadPending();
+  </script>
+</body>
+</html>

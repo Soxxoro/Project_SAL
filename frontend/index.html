@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Asset Locator</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body>
+  <!-- HEADER -->
+  <header class="site-header">
+    <div class="brand">
+      <i class="ph-fill ph-radar"></i>
+      <h1 class="brand-title">Smart Asset Locator</h1>
+    </div>
+
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link active">
+        <i class="ph ph-house"></i> Home
+      </a>
+      <a href="add-asset.html" class="nav-link">
+        <i class="ph ph-plus-circle"></i> Add Asset
+      </a>
+      <a href="find-asset.html" class="nav-link">
+        <i class="ph ph-crosshair"></i> Find Asset
+      </a>
+      <a href="asset-list.html" class="nav-link">
+        <i class="ph ph-list-dashes"></i> Edit List
+      </a>
+    </nav>
+  </header>
+
+  <!-- HERO SECTION -->
+  <section class="hero">
+    <div class="hero-text">
+      <h2>Track & Retrieve Your Assets Easily</h2>
+      <p>Use RFID-powered detection to scan, locate, and manage your household items with unprecedented accuracy and a sleek, modern interface.</p>
+      <button class="hero-btn" onclick="location.href='add-asset.html'">
+        <i class="ph ph-scan"></i> Scan New Asset
+      </button>
+    </div>
+
+    <div class="hero-img-wrapper">
+      <img src="css/assets/hero_3d.png" class="hero-img" alt="Smart Asset Locator Dashboard"
+           onerror="this.src='https://images.unsplash.com/photo-1558346490-a72e53ae2d4f?auto=format&fit=crop&q=80&w=400&h=400'">
+    </div>
+  </section>
+
+  <!-- FEATURE CARDS (Clickable) -->
+  <section class="feature-grid">
+
+    <!-- ADD ASSET CARD -->
+    <div class="feature-card" onclick="location.href='add-asset.html'">
+      <div class="feature-icon-wrapper">
+        <i class="ph-duotone ph-plus-circle"></i>
+      </div>
+      <h3>Add Asset</h3>
+      <p>Trigger the ESP32 reader to scan for new tags and register them to the database.</p>
+    </div>
+
+    <!-- FIND ASSET CARD -->
+    <div class="feature-card" onclick="location.href='find-asset.html'">
+      <div class="feature-icon-wrapper">
+        <i class="ph-duotone ph-crosshair"></i>
+      </div>
+      <h3>Find Asset</h3>
+      <p>Locate your saved items in real-time using proximity alerts and signal strength.</p>
+    </div>
+
+    <!-- ASSET LIST CARD -->
+    <div class="feature-card" onclick="location.href='asset-list.html'">
+      <div class="feature-icon-wrapper">
+        <i class="ph-duotone ph-list-dashes"></i>
+      </div>
+      <h3>Asset Edit List</h3>
+      <p>Manage, rename, and update your existing inventory of RFID-tagged assets.</p>
+    </div>
+
+  </section>
+
+  <footer class="site-footer">
+    <p>© 2026 Smart Asset Locator</p>
+  </footer>
+
+</body>
+</html>

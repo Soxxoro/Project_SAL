@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Add Asset - Smart Asset Locator</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    .scan-action-area {
+      text-align: center;
+      padding: 40px 20px;
+      margin-bottom: 30px;
+      background: var(--bg-card);
+      border-radius: var(--radius-lg);
+      border: 1px dashed var(--accent-cyan);
+    }
+    .trigger-scan-btn {
+      font-size: 18px;
+      padding: 16px 32px;
+      border-radius: 40px;
+    }
+    .scanning-indicator {
+      display: none;
+      margin-top: 20px;
+      color: var(--accent-cyan);
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .scanning-indicator i {
+      animation: spin 2s linear infinite;
+      margin-right: 8px;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    /* Modal Styles */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .modal-overlay.active {
+      display: flex;
+      opacity: 1;
+    }
+    .modal-content {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 30px;
+      width: 90%;
+      max-width: 500px;
+      box-shadow: 0 15px 50px rgba(0, 0, 0, 0.5);
+      transform: translateY(20px);
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .modal-overlay.active .modal-content {
+      transform: translateY(0);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 16px;
+    }
+    .modal-header h2 {
+      margin: 0;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+      justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header small">
+    <div class="brand">
+      <i class="ph-fill ph-radar"></i>
+      <div class="brand-text">
+        <h1 class="brand-title">Add Asset</h1>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">
+        <i class="ph ph-house"></i> Home
+      </a>
+      <a href="add-asset.html" class="nav-link active">
+        <i class="ph ph-plus-circle"></i> Add Asset
+      </a>
+      <a href="find-asset.html" class="nav-link">
+        <i class="ph ph-crosshair"></i> Find Asset
+      </a>
+      <a href="asset-list.html" class="nav-link">
+        <i class="ph ph-list-dashes"></i> Edit List
+      </a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="scan-action-area">
+      <h2 style="margin-top: 0;">Scan for Nearby Tags</h2>
+      <p style="color: var(--text-muted); margin-bottom: 24px;">Send a request to the ESP32 to activate the RFID reader and detect new tags.</p>
+      
+      <button id="triggerScanBtn" class="btn hero-btn trigger-scan-btn">
+        <i class="ph-bold ph-scan"></i> Scan
+      </button>
+      
+      <div id="scanningIndicator" class="scanning-indicator">
+        <i class="ph-bold ph-spinner-gap"></i> Scanning... Waiting for ESP32 response
+      </div>
+    </div>
+
+    <!-- Save Form Modal Overlay -->
+    <div class="modal-overlay" id="saveFormPanel">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2><i class="ph-duotone ph-floppy-disk"></i> Add New Asset</h2>
+        </div>
+        <form id="saveAssetForm" style="display: flex; flex-direction: column; gap: 16px;">
+          <div>
+            <label style="display:block; margin-bottom: 8px; color: var(--text-muted);">RFID Tag ID (Auto-filled)</label>
+            <input type="text" id="rfidInput" class="rename-input" style="width: 100%; max-width: 100%; background: rgba(0,0,0,0.4); color: var(--accent-cyan); font-family: monospace;" readonly>
+          </div>
+          <div>
+            <label style="display:block; margin-bottom: 8px; color: var(--text-muted);">Asset Name</label>
+            <input type="text" id="assetNameInput" class="rename-input" style="width: 100%; max-width: 100%;" placeholder="Enter Asset Name" required>
+          </div>
+          <div>
+            <label style="display:block; margin-bottom: 8px; color: var(--text-muted);">Category (Optional)</label>
+            <input type="text" id="categoryInput" class="rename-input" style="width: 100%; max-width: 100%;" placeholder="e.g. Electronics, Tools">
+          </div>
+          <div id="duplicateWarning" style="display: none; color: var(--accent-red); font-weight: bold; background: rgba(255, 51, 102, 0.1); padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--accent-red);">
+            <i class="ph-bold ph-warning"></i> Tag already exists
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="cancelBtn" class="btn" style="background: transparent; border: 1px solid var(--text-muted); color: var(--text-muted);">Cancel</button>
+            <button type="submit" id="saveAssetBtn" class="btn save-btn">
+               <i class="ph-bold ph-check"></i> Save Asset
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h2><i class="ph-duotone ph-broadcast"></i> Saved Assets</h2>
+      </div>
+
+      <div id="scanList" class="scan-grid">
+        <p class="muted" style="color: var(--text-muted); text-align: center; padding: 20px;">
+          Waiting for scans...
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const scanList = document.getElementById('scanList');
+    const triggerScanBtn = document.getElementById('triggerScanBtn');
+    const scanningIndicator = document.getElementById('scanningIndicator');
+    
+    const saveFormPanel = document.getElementById('saveFormPanel');
+    const rfidInput = document.getElementById('rfidInput');
+    const assetNameInput = document.getElementById('assetNameInput');
+    const categoryInput = document.getElementById('categoryInput');
+    const saveAssetForm = document.getElementById('saveAssetForm');
+    const duplicateWarning = document.getElementById('duplicateWarning');
+
+    function fmt(ts){ try { return new Date(ts).toLocaleString(); } catch (e) { return ts; } }
+
+    function shortenEPC(epc) {
+      if(!epc) return '';
+      if(epc.length <= 16) return epc;
+      return epc.substring(0, 12) + '...' + epc.substring(epc.length - 4);
+    }
+
+    // Trigger Scan Workflow
+    triggerScanBtn.addEventListener('click', async () => {
+      // Update UI state
+      triggerScanBtn.style.display = 'none';
+      scanningIndicator.style.display = 'block';
+      saveFormPanel.classList.remove('active');
+      duplicateWarning.style.display = 'none';
+
+      try {
+        // Send request to the backend to trigger the ESP32
+        const res = await fetch('/api/device/action', { 
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'ADD_ASSET' })
+        });
+        if(!res.ok) throw new Error("Failed to trigger scan");
+        
+        let timeLeft = 5;
+        scanningIndicator.innerHTML = `<i class="ph-bold ph-spinner-gap"></i> RFID Reader Active<br><span style="font-size: 14px; font-weight: normal; color: var(--text-muted); display: block; margin-top: 8px;">Place tag near reader... (${timeLeft}s)</span>`;
+        
+        window.currentScanInterval = setInterval(() => {
+          timeLeft--;
+          if (timeLeft <= 0) {
+            clearInterval(window.currentScanInterval);
+            if (scanningIndicator.style.display === 'block') {
+               scanningIndicator.innerHTML = `<i class="ph-bold ph-warning" style="animation: none; color: var(--accent-red);"></i> <span style="color: var(--accent-red);">No RFID Tag Detected</span>`;
+               setTimeout(() => {
+                 triggerScanBtn.style.display = 'inline-flex';
+                 scanningIndicator.style.display = 'none';
+               }, 2000);
+            }
+          } else {
+            scanningIndicator.innerHTML = `<i class="ph-bold ph-spinner-gap"></i> RFID Reader Active<br><span style="font-size: 14px; font-weight: normal; color: var(--text-muted); display: block; margin-top: 8px;">Place tag near reader... (${timeLeft}s)</span>`;
+          }
+        }, 1000);
+        
+      } catch (err) {
+        alert("Error: " + err.message);
+        triggerScanBtn.style.display = 'inline-flex';
+        scanningIndicator.style.display = 'none';
+      }
+    });
+    
+    socket.on('tag_scanned', (data) => {
+      if (window.currentScanInterval) {
+        clearInterval(window.currentScanInterval);
+      }
+      
+      scanningIndicator.innerHTML = `<i class="ph-bold ph-check-circle" style="animation: none; color: var(--accent-cyan);"></i> <span style="color: var(--accent-cyan);">RFID Tag Detected Successfully</span>`;
+      
+      setTimeout(() => {
+        triggerScanBtn.style.display = 'inline-flex';
+        scanningIndicator.style.display = 'none';
+        
+        saveFormPanel.classList.add('active');
+        rfidInput.value = data.tagId;
+        assetNameInput.value = '';
+        if (categoryInput) categoryInput.value = '';
+        duplicateWarning.style.display = 'none';
+        
+        assetNameInput.focus();
+      }, 1000);
+    });
+
+    document.getElementById('cancelBtn').addEventListener('click', () => {
+      saveFormPanel.classList.remove('active');
+      rfidInput.value = '';
+      assetNameInput.value = '';
+      if(categoryInput) categoryInput.value = '';
+    });
+
+    saveAssetForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      duplicateWarning.style.display = 'none';
+      
+      const epc = rfidInput.value;
+      const name = assetNameInput.value;
+      // You can add category to backend if needed later: const cat = categoryInput ? categoryInput.value : '';
+      
+      try {
+        const res = await fetch('/api/items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tagId: epc, itemName: name, rssi: -50 })
+        });
+        
+        const data = await res.json();
+        
+        if(!res.ok) {
+           if(data.message === 'Tag already exists') {
+             duplicateWarning.style.display = 'block';
+           } else {
+             alert(data.message || 'Error saving asset');
+           }
+           return;
+        }
+        
+        // Success
+        saveFormPanel.classList.remove('active');
+        rfidInput.value = '';
+        assetNameInput.value = '';
+        if (categoryInput) categoryInput.value = '';
+        loadAssets();
+        alert('Asset Saved Successfully!');
+        
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    });
+
+    // Load assets from database
+    async function loadAssets(){
+      const res = await fetch('/api/items');
+      const arr = await res.json();
+      renderList(arr);
+    }
+
+    function renderList(arr){
+      scanList.innerHTML = '';
+      if(!arr || arr.length===0){
+        scanList.innerHTML = '<p class="muted" style="color: var(--text-muted); text-align: center; padding: 20px;">No tags found. Try scanning again.</p>';
+        return;
+      }
+      arr.forEach(scan => {
+        const card = document.createElement('div');
+        card.className = 'scan-card';
+        const shortEpc = shortenEPC(scan.tagId);
+        let displayName = scan.itemName ? scan.itemName : 'Unnamed Asset';
+        let nameColor = scan.itemName ? '#ffffff' : '#9ca3af';
+        
+        card.innerHTML = `
+          <div class="card-left" style="overflow: hidden; max-width: 100%;">
+            <div class="asset-name" style="font-size: 1.35rem; font-weight: 700; color: ${nameColor}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+              <i class="ph-duotone ph-package"></i> ${displayName}
+            </div>
+            <div class="meta" style="margin-top: 6px; flex-wrap: wrap; margin-bottom: 12px;">
+              <span><i class="ph ph-clock"></i> Created: ${fmt(scan.createdAt || scan.updatedAt)}</span>
+            </div>
+            <div class="asset-tag" style="font-size: 0.82rem; opacity: 0.65; color: #9ca3af; font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;" title="${scan.tagId}">
+              TAG: ${shortEpc}
+            </div>
+          </div>
+        `;
+        scanList.appendChild(card);
+      });
+    }
+
+    socket.on('connect', ()=>{ console.log('socket connected'); });
+    
+    // We don't auto-reload on new_scan anymore, because we are the ones saving it and we reload after saving
+    // but just in case another client saves:
+    socket.on('new_scan', () => { 
+      loadAssets(); 
+    });
+    
+    loadAssets();
+  </script>
+</body>
+</html>

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Asset Edit List - Smart Asset Locator</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    /* Modal Styles */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .modal-overlay.active {
+      display: flex;
+      opacity: 1;
+    }
+    .modal-content {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 30px;
+      width: 90%;
+      max-width: 500px;
+      box-shadow: 0 15px 50px rgba(0, 0, 0, 0.5);
+      transform: translateY(20px);
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .modal-overlay.active .modal-content {
+      transform: translateY(0);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border-light);
+      padding-bottom: 16px;
+    }
+    .modal-header h2 {
+      margin: 0;
+      font-size: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+      justify-content: flex-end;
+    }
+  </style>
+</head>
+
+<body>
+  <header class="site-header small">
+    <div class="brand">
+      <i class="ph-fill ph-radar"></i>
+      <div class="brand-text">
+        <h1 class="brand-title">Asset Edit List</h1>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">
+        <i class="ph ph-house"></i> Home
+      </a>
+      <a href="add-asset.html" class="nav-link">
+        <i class="ph ph-plus-circle"></i> Add Asset
+      </a>
+      <a href="find-asset.html" class="nav-link">
+        <i class="ph ph-crosshair"></i> Find Asset
+      </a>
+      <a href="asset-list.html" class="nav-link active">
+        <i class="ph ph-list-dashes"></i> Edit List
+      </a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="panel">
+      <div class="panel-header">
+        <h2><i class="ph-duotone ph-list-dashes"></i> Manage Inventory</h2>
+        <div class="panel-actions">
+          <button id="refreshBtn" class="btn small">
+            <i class="ph ph-arrows-clockwise"></i> Refresh DB
+          </button>
+        </div>
+      </div>
+
+      <div id="assetList" class="asset-grid">
+        <p class="muted" style="color: var(--text-muted); text-align: center; padding: 20px;">
+          No saved assets found in the database.
+        </p>
+      </div>
+    </div>
+    <!-- Edit Modal Overlay -->
+    <div class="modal-overlay" id="editModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2><i class="ph-duotone ph-pencil-simple"></i> Edit Asset</h2>
+        </div>
+        <form id="editAssetForm" style="display: flex; flex-direction: column; gap: 16px;">
+          <input type="hidden" id="editAssetId">
+          <div>
+            <label style="display:block; margin-bottom: 8px; color: var(--text-muted);">RFID Tag ID (readonly)</label>
+            <input type="text" id="editRfidInput" class="rename-input" style="width: 100%; max-width: 100%; background: rgba(0,0,0,0.4); color: var(--accent-cyan); font-family: monospace;" readonly>
+          </div>
+          <div>
+            <label style="display:block; margin-bottom: 8px; color: var(--text-muted);">Asset Name</label>
+            <input type="text" id="editNameInput" class="rename-input" style="width: 100%; max-width: 100%;" required>
+          </div>
+          <div>
+            <label style="display:block; margin-bottom: 8px; color: var(--text-muted);">Category</label>
+            <input type="text" id="editCategoryInput" class="rename-input" style="width: 100%; max-width: 100%;">
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="cancelEditBtn" class="btn" style="background: transparent; border: 1px solid var(--text-muted); color: var(--text-muted);">Cancel</button>
+            <button type="submit" id="saveEditBtn" class="btn save-btn">
+               <i class="ph-bold ph-check"></i> Save Changes
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const assetList = document.getElementById('assetList');
+    const refreshBtn = document.getElementById('refreshBtn');
+
+    function fmt(ts){
+      try { return new Date(ts).toLocaleDateString(); }
+      catch(e) { return ts; }
+    }
+
+    function shortenTag(tag) {
+       if(!tag) return '';
+       if(tag.length <= 16) return tag;
+       return `${tag.slice(0, 12)}...${tag.slice(-4)}`;
+    }
+
+    async function refreshInventory() {
+       try {
+         const response = await fetch('/api/items');
+         const data = await response.json();
+         renderInventory(data);
+       } catch (err) {
+         console.error('Failed to load inventory', err);
+       }
+    }
+
+    function renderInventory(arr){
+      assetList.innerHTML = '';
+
+      if(!arr || arr.length === 0){
+        assetList.innerHTML = '<p class="muted" style="color: var(--text-muted); text-align: center; padding: 20px;">No saved assets found in the database.</p>';
+        return;
+      }
+
+      arr.forEach(a => {
+        const node = document.createElement('div');
+        node.className = 'asset-card';
+        
+        const shortEpc = shortenTag(a.tagId);
+
+        node.innerHTML = `
+          <div class="card-left" style="flex: 1; overflow-x: hidden; word-break: break-word; max-width: 100%;">
+            <div class="asset-name" style="max-width: 100%;">
+              <i class="ph-duotone ph-package"></i> ${a.itemName || 'Unknown Item'}
+            </div>
+            <div class="meta" style="margin-top: 8px; max-width: 100%;">
+              <span class="truncate-epc" title="${a.tagId}"><i class="ph ph-tag"></i> TAG: ${shortEpc}</span>
+              <span>•</span>
+              <span><i class="ph ph-clock"></i> Created: ${fmt(a.createdAt || a.updatedAt)}</span>
+            </div>
+          </div>
+
+          <div class="action-buttons">
+            <button class="btn small save-btn rename-btn" data-id="${a._id}" data-epc="${a.tagId}" data-name="${a.itemName || 'Unknown Item'}" data-category="${a.category || ''}">
+              <i class="ph-bold ph-pencil-simple"></i> Rename
+            </button>
+            <button class="btn small danger-btn delete-btn" data-id="${a._id}">
+              <i class="ph-bold ph-trash"></i> Delete
+            </button>
+          </div>
+        `;
+
+        assetList.appendChild(node);
+      });
+
+      // RENAME BUTTON
+      document.querySelectorAll('.rename-btn').forEach(btn => {
+        btn.onclick = () => {
+          document.getElementById('editAssetId').value = btn.dataset.id;
+          document.getElementById('editRfidInput').value = btn.dataset.epc;
+          document.getElementById('editNameInput').value = btn.dataset.name;
+          document.getElementById('editCategoryInput').value = btn.dataset.category;
+          document.getElementById('editModal').classList.add('active');
+        };
+      });
+
+      // DELETE BUTTON
+      document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if(!confirm("Are you sure you want to delete this asset from the database? This action cannot be undone.")) return;
+          const id = btn.dataset.id;
+          try {
+            const resp = await fetch('/api/items/' + id, {
+              method: 'DELETE'
+            });
+            if (resp.ok) {
+              refreshInventory();
+            } else {
+              alert("Error deleting asset");
+            }
+          } catch (err) {
+             alert("Error: " + err.message);
+          }
+        };
+      });
+    }
+
+    refreshBtn.addEventListener('click', () => {
+      refreshBtn.innerHTML = '<i class="ph ph-spinner-gap" style="animation: spin 1s linear infinite;"></i> Refreshing...';
+      refreshInventory().then(() => {
+        refreshBtn.innerHTML = '<i class="ph ph-arrows-clockwise"></i> Refresh DB';
+      });
+    });
+    
+    socket.on('new_scan', refreshInventory);
+    socket.on('connect', refreshInventory);
+
+    // Edit Modal Handlers
+    const editModal = document.getElementById('editModal');
+    
+    document.getElementById('cancelEditBtn').addEventListener('click', () => {
+      editModal.classList.remove('active');
+    });
+
+    document.getElementById('editAssetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('editAssetId').value;
+      const name = document.getElementById('editNameInput').value;
+      const category = document.getElementById('editCategoryInput').value;
+      
+      try {
+        const resp = await fetch('/api/items/' + id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemName: name, category: category })
+        });
+        if (resp.ok) {
+          editModal.classList.remove('active');
+          refreshInventory();
+        } else {
+          alert('Error updating asset');
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    });
+
+    refreshInventory();
+  </script>
+</body>
+</html>

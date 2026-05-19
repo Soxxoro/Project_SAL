@@ -1,0 +1,44 @@
+[
+  {
+    "_id": "local_1",
+    "itemName": "Living Room TV Remote",
+    "tagId": "TAG-82947",
+    "rssi": -40,
+    "status": "Very Close",
+    "updatedAt": "2026-05-18T15:46:23.213Z"
+  },
+  {
+    "_id": "local_2",
+    "itemName": "Master Bedroom Keys",
+    "tagId": "TAG-19284",
+    "rssi": -55,
+    "status": "Nearby",
+    "updatedAt": "2026-05-18T15:46:23.213Z"
+  },
+  {
+    "_id": "local_yozmdw3su",
+    "itemName": "Medicine box",
+    "tagId": "������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������������",
+    "rssi": -50,
+    "status": "Nearby",
+    "updatedAt": "2026-05-18T19:18:00.235Z"
+  },
+  {
+    "_id": "local_18boxhh0c",
+    "itemName": "Unknown Item (FFFFFFFF01FFFFFFFFFFFFFFE0FFFFFF)",
+    "tagId": "FFFFFFFF01FFFFFFFFFFFFFFE0FFFFFF",
+    "rssi": -45,
+    "status": "Nearby",
+    "createdAt": "2026-05-18T23:22:50.563Z",
+    "updatedAt": "2026-05-18T23:22:50.563Z"
+  },
+  {
+    "_id": "local_km1x2452z",
+    "itemName": "SEC_FILE",
+    "tagId": "08FFFF03FFFFC0E0FF0201FFFF",
+    "rssi": -45,
+    "status": "Nearby",
+    "createdAt": "2026-05-18T23:28:06.532Z",
+    "updatedAt": "2026-05-19T01:00:36.534Z"
+  }
+]

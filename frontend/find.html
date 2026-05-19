@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Find - Smart Asset Locator</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <header class="site-header small">
+    <div class="brand">
+      <img src="css/assets/logo.png" alt="logo" class="logo" onerror="this.style.display='none'">
+      <div class="brand-text">
+        <h1>Find Assets</h1>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">Home</a>
+      <a href="status.html" class="nav-link">Status</a>
+      <a href="find.html" class="nav-link active">Find</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Saved Assets</h2>
+      </div>
+
+      <div id="assetList" class="asset-grid">
+        <p class="muted">No saved assets yet.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const assetList = document.getElementById('assetList');
+
+    function fmt(ts){
+      try { return new Date(ts).toLocaleString(); }
+      catch(e) { return ts; }
+    }
+
+    async function loadAssets(){
+      const res = await fetch('/api/assets');
+      const arr = await res.json();
+      renderAssets(arr);
+    }
+
+    function renderAssets(arr){
+      assetList.innerHTML = '';
+
+      if(!arr || arr.length === 0){
+        assetList.innerHTML = '<p class="muted">No saved assets yet.</p>';
+        return;
+      }
+
+      arr.forEach(a => {
+        const node = document.createElement('div');
+        node.className = 'asset-card';
+
+        node.innerHTML = `
+          <div>
+            <div class="asset-name">${a.name}</div>
+            <div class="meta">EPC: ${a.epc} • Last RSSI: ${a.lastRssi ?? '-'} • ${fmt(a.lastSeen)}</div>
+          </div>
+
+          <div class="action-buttons">
+            <button class="btn small locate-btn" data-epc="${a.epc}">Locate</button>
+            <button class="btn small danger-btn delete-btn" data-epc="${a.epc}">Delete</button>
+          </div>
+        `;
+
+        assetList.appendChild(node);
+      });
+
+      // LOCATE BUTTON
+      document.querySelectorAll('.locate-btn').forEach(btn => {
+        btn.onclick = () => {
+          startProximityMode(btn.dataset.epc);
+        };
+      });
+
+      // DELETE BUTTON
+      document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if(!confirm("Are you sure you want to delete this asset?")) return;
+
+          const epc = btn.dataset.epc;
+
+          const resp = await fetch('/api/assets/' + epc, {
+            method: 'DELETE'
+          });
+
+          if (resp.ok) {
+            alert("Asset removed!");
+            loadAssets();
+          } else {
+            alert("Error deleting asset");
+          }
+        };
+      });
+    }
+
+    // placeholder proximity mode
+    function startProximityMode(epc){
+      alert('Entering proximity mode for: ' + epc +
+            '\n(Next iteration will include live beeps & UI)');
+    }
+
+    socket.on('asset_registered', loadAssets);
+    socket.on('connect', () => loadAssets());
+
+    loadAssets();
+  </script>
+
+</body>
+</html>

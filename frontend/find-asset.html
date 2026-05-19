@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Find Asset - Smart Asset Locator</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body>
+  <header class="site-header small">
+    <div class="brand">
+      <i class="ph-fill ph-radar"></i>
+      <div class="brand-text">
+        <h1 class="brand-title">Find Asset</h1>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <a href="index.html" class="nav-link">
+        <i class="ph ph-house"></i> Home
+      </a>
+      <a href="add-asset.html" class="nav-link">
+        <i class="ph ph-plus-circle"></i> Add Asset
+      </a>
+      <a href="find-asset.html" class="nav-link active">
+        <i class="ph ph-crosshair"></i> Find Asset
+      </a>
+      <a href="asset-list.html" class="nav-link">
+        <i class="ph ph-list-dashes"></i> Edit List
+      </a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="panel">
+      <div class="panel-header">
+        <h2><i class="ph-duotone ph-crosshair"></i> Locate Assets</h2>
+      </div>
+      
+      <!-- Search/Filter Bar -->
+      <div style="margin-bottom: 20px;">
+        <input type="text" id="searchInput" class="rename-input" style="width: 100%; max-width: 400px;" placeholder="Find an asset by name or EPC...">
+      </div>
+
+      <!-- Tracking UI -->
+      <div id="trackingPanel" class="scan-action-area" style="display: none; border-color: var(--accent-red); margin-bottom: 20px;">
+        <h2 style="margin-top: 0; color: var(--accent-red);"><i class="ph-bold ph-crosshair"></i> Actively Tracking</h2>
+        <p style="color: var(--text-muted); margin-bottom: 24px;" id="trackingTargetName">Target: ---</p>
+        <button id="stopFindingBtn" class="btn danger-btn trigger-scan-btn">
+          <i class="ph-bold ph-stop-circle"></i> Stop Finding
+        </button>
+      </div>
+
+      <div id="assetList" class="asset-grid">
+        <p class="muted" style="color: var(--text-muted); text-align: center; padding: 20px;">
+          No saved assets to locate.
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const assetList = document.getElementById('assetList');
+    const searchInput = document.getElementById('searchInput');
+    let allAssets = [];
+
+    function fmt(ts){
+      try { return new Date(ts).toLocaleString(); }
+      catch(e) { return ts; }
+    }
+
+    function shortenEPC(epc) {
+      if(!epc) return '';
+      if(epc.length <= 16) return epc;
+      return epc.substring(0, 12) + '...' + epc.substring(epc.length - 4);
+    }
+
+    async function loadAssets(){
+      try {
+        const res = await fetch('/api/items');
+        allAssets = await res.json();
+        renderAssets(allAssets);
+      } catch (err) {
+        console.error("Error loading items:", err);
+      }
+    }
+
+    function renderAssets(arr){
+      assetList.innerHTML = '';
+
+      if(!arr || arr.length === 0){
+        assetList.innerHTML = '<p class="muted" style="color: var(--text-muted); text-align: center; padding: 20px;">No saved assets found.</p>';
+        return;
+      }
+
+      arr.forEach(a => {
+        const node = document.createElement('div');
+        node.className = 'asset-card';
+        
+        const shortEpc = shortenEPC(a.tagId);
+
+        node.innerHTML = `
+          <div class="card-left">
+            <div class="asset-name">
+              <i class="ph-duotone ph-package"></i> ${a.itemName || 'Unknown Item'}
+            </div>
+            <div class="meta" style="max-width: 100%;">
+              <span class="truncate-epc" title="${a.tagId}" style="display:inline-block; max-width: 150px;"><i class="ph ph-tag"></i> EPC: ${shortEpc}</span>
+              <span>•</span>
+              <span><i class="ph ph-wifi-high"></i> RSSI: ${a.rssi ?? '-'} dBm</span>
+            </div>
+          </div>
+
+          <div class="action-buttons">
+            <button class="btn small locate-btn" data-epc="${a.tagId}" data-name="${a.itemName || 'Unknown Item'}">
+              <i class="ph-bold ph-crosshair"></i> Find
+            </button>
+          </div>
+        `;
+
+        assetList.appendChild(node);
+      });
+
+      // LOCATE BUTTON
+      document.querySelectorAll('.locate-btn').forEach(btn => {
+        btn.onclick = () => {
+          startProximityMode(btn.dataset.epc, btn.dataset.name);
+        };
+      });
+    }
+
+    // Filter logic
+    searchInput.addEventListener('input', (e) => {
+      const term = e.target.value.toLowerCase();
+      const filtered = allAssets.filter(a => {
+        const nameMatch = a.itemName && a.itemName.toLowerCase().includes(term);
+        const epcMatch = a.tagId && a.tagId.toLowerCase().includes(term);
+        return nameMatch || epcMatch;
+      });
+      renderAssets(filtered);
+    });
+
+    // Proximity mode
+    async function startProximityMode(epc, name){
+      try {
+        await fetch('/api/device/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'FIND_ASSET', targetTagId: epc })
+        });
+        
+        document.getElementById('trackingPanel').style.display = 'block';
+        document.getElementById('trackingTargetName').innerText = `Target: ${name} (${shortenEPC(epc)})`;
+        
+        alert(`Tracking mode activated for ${name}.\n\nThe ESP32 will now scan and the buzzer will beep faster as you get closer.\nLive signal strength will appear here.`);
+      } catch (err) {
+        alert('Failed to start tracking mode: ' + err.message);
+      }
+    }
+
+    // Stop Finding
+    document.getElementById('stopFindingBtn').addEventListener('click', async () => {
+      try {
+        await fetch('/api/device/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'IDLE' })
+        });
+        
+        document.getElementById('trackingPanel').style.display = 'none';
+        
+        // Clear all tracking borders and LIVE states
+        document.querySelectorAll('.asset-card').forEach(card => {
+           card.style.border = '';
+           const metaDiv = card.querySelector('.meta');
+           if(metaDiv) {
+             const spans = metaDiv.querySelectorAll('span');
+             spans.forEach(span => {
+               if (span.innerHTML.includes('LIVE')) {
+                 // Reset back to normal RSSI view without the LIVE badge
+                 span.innerHTML = `<i class="ph ph-wifi-high"></i> RSSI: - dBm`;
+               }
+             });
+           }
+        });
+        
+        alert('Tracking stopped. ESP32 is now IDLE.');
+      } catch (err) {
+        alert('Failed to stop tracking: ' + err.message);
+      }
+    });
+
+    socket.on('live_rssi', (data) => {
+      const cards = document.querySelectorAll('.asset-card');
+      cards.forEach(card => {
+        // use title to match because innerHTML has truncated epc
+        const epcSpan = card.querySelector('.truncate-epc');
+        if(epcSpan && epcSpan.title === data.tagId) {
+           let statusText = 'Far';
+           let statusColor = 'var(--text-muted)';
+           if (data.rssi >= -40) { statusText = 'Very Close'; statusColor = 'var(--accent-cyan)'; }
+           else if (data.rssi >= -60) { statusText = 'Nearby'; statusColor = 'var(--accent-orange)'; }
+
+           const metaDiv = card.querySelector('.meta');
+           const spans = metaDiv.querySelectorAll('span');
+           spans.forEach(span => {
+             if (span.innerHTML.includes('RSSI')) {
+               span.innerHTML = `<i class="ph-bold ph-wifi-high"></i> RSSI: ${data.rssi} dBm <strong style="color: var(--accent-cyan);">(LIVE)</strong> <span class="status-badge" style="background: ${statusColor}; color: var(--bg-dark); padding: 2px 8px; border-radius: 12px; font-weight: bold; font-size: 12px; margin-left: 8px;">${statusText}</span>`;
+             }
+           });
+           card.style.border = '2px solid var(--accent-cyan)';
+           setTimeout(() => { card.style.border = ''; }, 1000);
+        }
+      });
+    });
+
+    socket.on('new_scan', loadAssets);
+    socket.on('connect', () => loadAssets());
+
+    loadAssets();
+  </script>
+
+</body>
+</html>
